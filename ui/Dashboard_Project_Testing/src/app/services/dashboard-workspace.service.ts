@@ -53,6 +53,13 @@ export class DashboardWorkspaceService {
     return this.savedDashboard;
   }
 
+  async loadDashboard(dashboardId: number): Promise<SavedDashboardResponse> {
+    const response = await firstValueFrom(this.http.get<ApiResponse<SavedDashboardResponse>>(`/api/dashboards/${dashboardId}`));
+    this.savedDashboard = response.data;
+    this.setDraftWidgets(this.widgetsFromSavedDashboard(response.data));
+    return response.data;
+  }
+
   async saveDashboard(datasetId: number, dashboardName: string, widgets: WidgetSpec[]): Promise<SavedDashboardResponse> {
     const response = await firstValueFrom(this.http.post<ApiResponse<SavedDashboardResponse>>('/api/dashboards', {
       datasetId,
@@ -118,7 +125,9 @@ export class DashboardWorkspaceService {
       sql: widget.sql,
       rowCount: widget.rowCount,
       executionTimeMs: widget.executionTimeMs,
-      layout: widget.layout
+      layout: widget.layout,
+      datasetName: widget.datasetName,
+      chartLabel: widget.chartLabel
     };
   }
 }

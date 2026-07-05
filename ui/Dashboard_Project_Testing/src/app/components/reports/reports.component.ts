@@ -1,8 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { UploadService, DatasetSummary } from '../../services/upload.service';
+import { Router } from '@angular/router';
+import { DashboardWorkspaceService } from '../../services/dashboard-workspace.service';
 
 interface Report {
+  datasetId: number;
   name: string;
   uploaded: string;
   status: 'Processed' | 'Analyzing' | 'Failed';
@@ -48,6 +51,8 @@ interface Report {
           </div>
         </div>
 
+        <div class="status error" *ngIf="viewError">{{ viewError }}</div>
+
         <table class="tbl">
           <thead>
             <tr><th>Report Name</th><th>Uploaded</th><th>Size</th><th>Records</th><th>Status</th><th></th></tr>
@@ -68,7 +73,7 @@ interface Report {
                   <span class="bdot"></span>{{ r.status }}
                 </span>
               </td>
-              <td><button class="row-btn">View</button></td>
+              <td><button class="row-btn" (click)="viewReportDashboard(r)" [disabled]="viewingDatasetId === r.datasetId">{{ viewingDatasetId === r.datasetId ? 'Opening...' : 'View' }}</button></td>
             </tr>
           </tbody>
         </table>
@@ -113,6 +118,9 @@ interface Report {
     .stat-badge.failed { color: #dc2626; } .stat-badge.failed .bdot { background: #ef4444; }
     .row-btn { background: white; border: 1px solid #e2e8f0; color: #2563eb; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .row-btn:hover { background: #eff6ff; border-color: #bfdbfe; }
+    .row-btn:disabled { opacity: 0.55; cursor: wait; }
+    .status { border-radius: 10px; padding: 11px 13px; margin-bottom: 16px; font-size: 13px; font-weight: 700; }
+    .status.error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
 
     @media (max-width: 900px) { .stat-row { grid-template-columns: repeat(2,1fr); } .filters { flex-direction: column; align-items: stretch; } }
   `]
@@ -126,8 +134,10 @@ export class ReportsComponent implements OnInit {
   ];
 
   reports: Report[] = [];
+  viewingDatasetId: number | null = null;
+  viewError = '';
 
-  constructor(private upload: UploadService) {}
+  constructor(private upload: UploadService, private workspace: DashboardWorkspaceService, private router: Router) {}
 
   async ngOnInit(): Promise<void> {
     const datasets = await this.upload.refreshDatasets();
@@ -144,12 +154,37 @@ export class ReportsComponent implements OnInit {
   private async toReport(dataset: DatasetSummary): Promise<Report> {
     const statistics = await this.upload.getDatasetStatistics(dataset.id);
     return {
+      datasetId: dataset.id,
       name: dataset.originalFileName || dataset.name,
       uploaded: dataset.createdAt ? new Date(dataset.createdAt).toLocaleDateString() : 'Unknown',
       status: 'Processed',
       records: statistics.totalRecords ?? 0,
       size: this.formatBytes(statistics.datasetSize ?? 0)
     };
+  }
+
+  async viewReportDashboard(report: Report): Promise<void> {
+    this.viewingDatasetId = report.datasetId;
+    this.viewError = '';
+    try {
+      const dashboards = await this.upload.listDashboards(report.datasetId);
+      const dashboard = dashboards
+        .filter(item => item.datasetId === report.datasetId)
+        .sort((left, right) => new Date(right.updatedAt || right.createdAt).getTime() - new Date(left.updatedAt || left.createdAt).getTime())[0];
+
+      if (!dashboard) {
+        this.viewError = `No saved dashboard found for ${report.name}. Create and save a dashboard for this report first.`;
+        return;
+      }
+
+      await this.upload.loadDataset(report.datasetId);
+      await this.workspace.loadDashboard(dashboard.dashboardId);
+      this.router.navigate(['/dashboards']);
+    } catch (error) {
+      this.viewError = error instanceof Error ? error.message : 'Unable to open dashboard for this report.';
+    } finally {
+      this.viewingDatasetId = null;
+    }
   }
 
   private formatBytes(value: number): string {

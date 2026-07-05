@@ -14,6 +14,7 @@ import { SqlGeneratorService } from '../../services/sql-generator.service';
 import { QueryExecutionService } from '../../services/query-execution.service';
 import { BuilderValidationService } from '../../services/builder-validation.service';
 import { ChartRecommendationService } from '../../services/chart-recommendation.service';
+import { ChartDataTransformService } from '../../services/chart-data-transform.service';
 import {
   Aggregation,
   BuilderField,
@@ -62,9 +63,9 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
       <!-- Toolbar -->
       <div class="toolbar">
         <div class="tb-left">
-          <button class="add-widget" (click)="addWidget()" [class.disabled]="!canAddWidget" [attr.aria-disabled]="!canAddWidget" [title]="addWidgetTitle" aria-label="Add current query as dashboard widget">
+          <button class="add-widget" (click)="beginNewWidget()" title="Start building a new widget" aria-label="Start building a new widget">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            {{ editingWidgetId ? 'Update Widget' : 'Add Widget' }}
+            Add Widget
           </button>
           <div class="divider"></div>
           <button class="tb-icon" title="Reset" aria-label="Reset query builder" (click)="startOver()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg></button>
@@ -76,8 +77,8 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
         </div>
         <div class="tb-right">
           <input class="dashboard-name" [(ngModel)]="dashboardName" placeholder="Dashboard name" aria-label="Dashboard name" />
-          <button class="tb-text" (click)="openPreview()" [disabled]="!dashboardWidgetCount">Open Dashboard Preview</button>
-          <button class="tb-save" (click)="saveDashboard()" [disabled]="saving || !dashboardWidgetCount">{{ saving ? 'Saving...' : 'Save Dashboard' }}</button>
+          <button class="tb-text" (click)="openDashboardPage()" [disabled]="!committedWidgets.length">Open Dashboard Page</button>
+          <button class="tb-save" (click)="saveDashboard()" [disabled]="saving || !committedWidgets.length">{{ saving ? 'Saving...' : 'Save Dashboard' }}</button>
         </div>
       </div>
 
@@ -131,27 +132,6 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
             <p>{{ nextStepDetail }}</p>
           </div>
 
-          <div class="canvas-grid" *ngIf="committedWidgets.length">
-            <div class="canvas-widget" *ngFor="let w of committedWidgets; let i = index; trackBy: trackWidget" [class.wide]="w.layout?.width === 12" [class.drag-target]="draggedWidgetIndex !== null && draggedWidgetIndex !== i" draggable="true" (dragstart)="startWidgetDrag(i)" (dragover)="allowWidgetDrop($event)" (drop)="dropWidget(i)" (dragend)="draggedWidgetIndex = null">
-              <div class="widget-actions">
-                <button (click)="moveWidget(i, -1)" [disabled]="i === 0">Move Up</button>
-                <button (click)="moveWidget(i, 1)" [disabled]="i === committedWidgets.length - 1">Move Down</button>
-                <button (click)="refreshWidget(w)">Refresh</button>
-                <button (click)="editWidget(w)">Edit</button>
-                <button (click)="resizeWidget(w)">Resize</button>
-                <button (click)="renameWidget(w)">Rename</button>
-                <button (click)="duplicateWidget(w)">Duplicate</button>
-                <button (click)="changeWidgetChart(w)">Change Chart</button>
-                <button (click)="exportWidget(w)">Export</button>
-                <button class="danger" (click)="removeWidget(w.id)">Delete</button>
-              </div>
-              <app-widget-tile [spec]="w" (remove)="removeWidget(w.id)"></app-widget-tile>
-            </div>
-          </div>
-          <div class="canvas-divider" *ngIf="committedWidgets.length">
-            <span>{{ committedWidgets.length }} widget{{ committedWidgets.length > 1 ? 's' : '' }} on canvas — build another below</span>
-          </div>
-
           <!-- Stepper -->
           <div class="stepper" aria-label="Dashboard builder workflow">
             <div class="stp" [class.done]="upload.hasData"><span class="stp-num">1</span> Select Dataset</div>
@@ -162,8 +142,8 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
             <div class="stp" [class.done]="queryModel.filters.length"><span class="stp-num">6</span> Apply Filters</div>
             <div class="stp" [class.active]="hasColumns() && !selectedViz" [class.done]="!!selectedViz"><span class="stp-num">7</span> Select Visualization</div>
             <div class="stp" [class.active]="canRunCurrentQuery && (!resultSet.columns.length || resultStale)" [class.done]="resultSet.columns.length && !resultStale"><span class="stp-num">8</span> Preview</div>
-            <div class="stp" [class.active]="canAddWidget"><span class="stp-num">9</span> Add Widget</div>
-            <div class="stp" [class.done]="committedWidgets.length"><span class="stp-num">10</span> Dashboard Canvas</div>
+            <div class="stp" [class.active]="canAddWidget"><span class="stp-num">9</span> Save Widget</div>
+            <div class="stp" [class.done]="committedWidgets.length"><span class="stp-num">10</span> Dashboard Page</div>
           </div>
 
           <div class="step-panel">
@@ -181,7 +161,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
               <h2>Query Builder</h2>
               <span class="sig" *ngIf="hasColumns()">{{ signatureText() }}</span>
             </div>
-            <p class="section-helper">Build the query as a business question. The generated SQL remains available below for review.</p>
+            <p class="section-helper">Build the query as a business question. SQL is available only when you choose to view it.</p>
             <div class="query-story" aria-label="Readable query summary">
               <div class="story-line" *ngFor="let line of queryStoryRows">
                 <span>{{ line.label }}</span>
@@ -258,18 +238,20 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
                   </select>
                   <input class="limit-input" type="number" min="1" max="100" [(ngModel)]="queryModel.limit" (ngModelChange)="markQueryDirty()" />
                 </div>
-                <pre class="sql-preview">{{ sqlPreviewText }}</pre>
               </div>
             </div>
 
             <div class="query-actions">
-              <button class="view-query" (click)="runQuery()">Preview</button>
-              <button class="view-query secondary" (click)="addWidget()" [class.disabled]="!canAddWidget">{{ editingWidgetId ? 'Update Widget' : 'Add Widget' }}</button>
+              <button class="view-query" (click)="togglePreviewPanel()">{{ showPreviewPanel ? 'Hide Preview' : 'View Preview' }}</button>
+              <button class="view-query secondary" (click)="addWidget()" [class.disabled]="!canAddWidget">{{ editingWidgetId ? 'Update Widget' : 'Save Widget' }}</button>
+              <button class="view-query tertiary" (click)="showSqlQuery = !showSqlQuery">{{ showSqlQuery ? 'Hide SQL Query' : 'View SQL Query' }}</button>
               <span class="chips-empty" *ngIf="!canRunCurrentQuery">{{ previewGuidanceText }}</span>
               <span class="sig" *ngIf="canRunCurrentQuery && resultStale">Query changed — click Preview to refresh results.</span>
               <span class="sig saved" *ngIf="saveMessage">{{ saveMessage }}</span>
               <span class="sig error" *ngIf="queryError">{{ queryError }}</span>
             </div>
+
+            <pre class="sql-preview" *ngIf="showSqlQuery">{{ sqlPreviewText || 'Select fields to generate SQL.' }}</pre>
 
             <div class="bi-issues" *ngIf="builderIssues.length" aria-live="polite">
               <div class="bi-issue" *ngFor="let issue of builderIssues" [ngClass]="issue.severity">
@@ -317,20 +299,19 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
             </div>
 
             <!-- preview -->
-            <div class="preview">
+            <div class="preview" *ngIf="showPreviewPanel">
               <div class="preview-split">
                 <div class="preview-meta">
-                  <span>8. Preview · Generated SQL</span>
-                  <pre>{{ sqlPreviewText || 'Select fields to generate SQL.' }}</pre>
+                  <span>8. Preview</span>
                   <b *ngIf="resultSet.columns.length">{{ resultSet.rows.length | number }} rows · {{ resultSet.executionTimeMs }} ms</b>
                   <b *ngIf="!resultSet.columns.length">{{ canRunCurrentQuery ? 'Click Preview to execute the current query.' : previewGuidanceText }}</b>
                 </div>
                 <div class="table-preview preview-card">
                   <div class="preview-section-title">Preview Data</div>
                   <table *ngIf="previewColumns.length">
-                    <thead><tr><th *ngFor="let c of previewColumns">{{ c }}</th></tr></thead>
+                    <thead><tr><th *ngFor="let c of previewColumns" [title]="c">{{ c }}</th></tr></thead>
                     <tbody>
-                      <tr *ngFor="let row of previewRows"><td *ngFor="let cell of row">{{ cell }}</td></tr>
+                      <tr *ngFor="let row of previewRows"><td *ngFor="let cell of row" [class.numeric]="isNumericCell(cell)" [title]="cellTitle(cell)">{{ formatCell(cell) }}</td></tr>
                     </tbody>
                   </table>
                   <div class="ph compact" *ngIf="!previewColumns.length"><p>{{ canRunCurrentQuery ? 'Preview data will appear after you click Preview.' : previewGuidanceText }}</p></div>
@@ -341,8 +322,8 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
 
                   <div class="kpi-preview" *ngIf="selectedViz === 'kpi' && resultSet.columns.length">
                     <div class="kpi-big">{{ previewKpi | number }}</div>
-                    <div class="kpi-cap">{{ measureNames()[0] }}</div>
-                    <div class="kpi-trend"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> Result preview</div>
+                    <div class="kpi-cap">{{ kpiPreviewLabel }}</div>
+                    <div class="kpi-context">{{ kpiPreviewCaption }}</div>
                   </div>
                   <div class="ph compact" *ngIf="!selectedViz || !resultSet.columns.length || selectedViz === 'table'"><p>{{ !selectedViz ? 'Choose a visualization to see a chart preview.' : selectedViz === 'table' && resultSet.columns.length ? 'Table output is shown in Preview Data.' : 'Run Preview to render the chart.' }}</p></div>
                 </div>
@@ -580,11 +561,13 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
     .kpi-preview { text-align: center; }
     .kpi-big { font-size: 52px; font-weight: 800; color: #0f172a; letter-spacing: -1px; }
     .kpi-cap { font-size: 13px; color: #94a3b8; margin-top: 4px; text-transform: capitalize; }
-    .kpi-trend { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #059669; margin-top: 12px; }
+    .kpi-context { font-size: 12px; color: #64748b; font-weight: 700; margin-top: 12px; }
     .table-preview { width: 100%; min-width: 0; max-height: 360px; overflow: auto; }
-    .table-preview table { width: 100%; border-collapse: collapse; }
-    .table-preview th { text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; border-bottom: 1px solid #eef1f6; white-space: nowrap; }
-    .table-preview td { padding: 10px 12px; font-size: 13px; color: #334155; border-bottom: 1px solid #f4f6fb; white-space: nowrap; }
+    .table-preview table { width: 100%; min-width: max-content; border-collapse: collapse; }
+    .table-preview th { text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; border-bottom: 1px solid #eef1f6; white-space: nowrap; position: sticky; top: 0; background: white; z-index: 1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+    .table-preview td { padding: 10px 12px; font-size: 13px; color: #334155; border-bottom: 1px solid #f4f6fb; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+    .table-preview td.numeric { text-align: right; font-variant-numeric: tabular-nums; color: #0f172a; }
+    .table-preview tbody tr:nth-child(even) { background: #fbfcfe; }
 
     .right { flex: 0 0 240px; width: 240px; min-height: 0; background: white; border-left: 1px solid #e8ebf2; padding: 18px; overflow-y: auto; overflow-x: hidden; }
     .right-head { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 16px; }
@@ -662,11 +645,13 @@ export class DashboardBuilderComponent implements OnInit {
   filterChipList: string[] = [];
   queryFieldNameList: string[] = [];
   sqlPreviewText = '';
+  showSqlQuery = false;
+  showPreviewPanel = false;
   previewGuidanceText = '';
   canRunCurrentQuery = false;
   canAddWidget = false;
   dashboardWidgetCount = 0;
-  addWidgetTitle = 'Add current query as dashboard widget';
+  addWidgetTitle = 'Save current chart to the dashboard page';
   nextStepTitle = 'Load a dataset';
   nextStepDetail = 'The builder will show available fields after a dataset is loaded.';
 
@@ -704,6 +689,8 @@ export class DashboardBuilderComponent implements OnInit {
   trackField = (_: number, field: BuilderColumn) => field.path ?? field.name;
 
   previewKpi = 0;
+  kpiPreviewLabel = '';
+  kpiPreviewCaption = '';
   previewColumns: string[] = [];
   previewRows: (string | number)[][] = [];
 
@@ -732,7 +719,8 @@ export class DashboardBuilderComponent implements OnInit {
     private sqlGenerator: SqlGeneratorService,
     private queryRunner: QueryExecutionService,
     private builderValidation: BuilderValidationService,
-    private chartRecommender: ChartRecommendationService
+    private chartRecommender: ChartRecommendationService,
+    private chartDataTransform: ChartDataTransformService
   ) {
     this.vizCards = compat.vizTypes.map(v => ({ ...v, iconSafe: this.sanitizer.bypassSecurityTrustHtml(v.icon) }));
     this.refreshCachedViewState();
@@ -753,7 +741,7 @@ export class DashboardBuilderComponent implements OnInit {
       this.rebuildFieldStats();
       this.queryModel.table = this.uploadedTable?.name ?? '';
       this.selectedField = this.availableColumns[0] ?? null;
-      this.initializeStarterQuery();
+      this.startOver(false);
     } catch (error) {
       this.queryError = error instanceof Error ? error.message : 'Dataset loading failed.';
       this.refreshBuilderState();
@@ -1317,11 +1305,11 @@ export class DashboardBuilderComponent implements OnInit {
 
   addWidgetGuidance(): string {
     if (!this.canRunQuery()) return this.previewGuidance();
-    if (!this.resultSet.columns.length || this.resultStale) return 'Preview the latest query before adding a widget.';
-    if (!this.selectedViz) return 'Select a visualization before adding a widget.';
+    if (!this.resultSet.columns.length || this.resultStale) return 'Preview the latest query before saving a widget.';
+    if (!this.selectedViz) return 'Select a visualization before saving a widget.';
     if (!this.allowed(this.selectedViz)) return this.compatibilityReason(this.selectedViz);
     const blocking = this.builderIssues.find(issue => issue.severity === 'error');
-    return blocking?.message ?? 'Name the widget or add it to the dashboard canvas.';
+    return blocking?.message ?? 'Name the widget or save it to the dashboard page.';
   }
 
   previewGuidance(): string {
@@ -1334,17 +1322,24 @@ export class DashboardBuilderComponent implements OnInit {
   refreshPreview() {
     this.destroyChart();
     if (!this.selectedViz || !this.allowed(this.selectedViz) || !this.resultSet.columns.length) return;
-    if (this.selectedViz === 'kpi') { this.previewKpi = this.specFor().kpiTotal ?? 0; return; }
+    if (this.selectedViz === 'kpi') {
+      const spec = this.specFor();
+      this.previewKpi = spec.kpiTotal ?? 0;
+      this.kpiPreviewLabel = spec.kpiLabel ?? '';
+      this.kpiPreviewCaption = spec.kpiCaption ?? '';
+      return;
+    }
     if (this.selectedViz === 'table') { const s = this.specFor(); this.previewColumns = s.tableColumns ?? []; this.previewRows = s.tableRows ?? []; return; }
     if (this._canvas) setTimeout(() => this.renderChart(), 0);
   }
 
-  startOver(useStarter = true) {
+  startOver(useStarter = false) {
     this.queryModel = { table: this.uploadedTable?.name ?? '', dimensions: [], measures: [], filters: [], sort: null, limit: 12 };
     this.selectedCols = []; this.selectedViz = null; this.resultSet = { columns: [], rows: [], sql: '', executionTimeMs: 0 }; this.resultStale = false;
     this.sortField = ''; this.sortDirection = 'asc';
-    this.previewKpi = 0; this.previewColumns = []; this.previewRows = [];
+    this.previewKpi = 0; this.kpiPreviewLabel = ''; this.kpiPreviewCaption = ''; this.previewColumns = []; this.previewRows = [];
     this.widgetTitle = ''; this.showLegend = true; this.showAxisTitles = true; this.xAxisTitle = ''; this.yAxisTitle = ''; this.legendPos = 'Bottom';
+    this.showSqlQuery = false; this.showPreviewPanel = false;
     this.destroyChart();
     this.queryError = '';
     this.editingWidgetId = null;
@@ -1356,7 +1351,30 @@ export class DashboardBuilderComponent implements OnInit {
     }
   }
 
+  beginNewWidget() {
+    this.saveMessage = '';
+    this.startOver(false);
+  }
+
+  togglePreviewPanel() {
+    if (this.showPreviewPanel) {
+      this.showPreviewPanel = false;
+      return;
+    }
+    this.showPreviewPanel = true;
+    if (this.canRunQuery() && (!this.resultSet.columns.length || this.resultStale)) {
+      this.runQuery();
+      return;
+    }
+    if (this.selectedViz && this.resultSet.columns.length) {
+      this.refreshPreview();
+    }
+  }
+
   addWidget() {
+    if (!this.canAddCurrentWidget() && this.canRunQuery()) {
+      this.runQuery();
+    }
     if (!this.canAddCurrentWidget()) {
       this.queryError = this.addWidgetGuidance();
       this.refreshBuilderState();
@@ -1375,7 +1393,7 @@ export class DashboardBuilderComponent implements OnInit {
         ? this.committedWidgets.map(widget => widget.id === spec.id ? spec : widget)
         : [...this.committedWidgets, spec];
       this.workspace.setDraftWidgets(this.committedWidgets);
-      this.saveMessage = this.editingWidgetId ? 'Widget updated. Builder is ready for the next visualization.' : 'Widget added. Builder is ready for the next visualization.';
+      this.saveMessage = this.editingWidgetId ? 'Widget updated on the dashboard page.' : 'Widget added to the dashboard page.';
     }
     this.startOver(false);
   }
@@ -1400,6 +1418,12 @@ export class DashboardBuilderComponent implements OnInit {
     if (!widgets.length) return;
     this.workspace.setDraftWidgets(widgets);
     this.router.navigate(['/preview']);
+  }
+
+  openDashboardPage() {
+    if (!this.committedWidgets.length) return;
+    this.workspace.setDraftWidgets(this.committedWidgets);
+    this.router.navigate(['/dashboards']);
   }
 
   async saveDashboard() {
@@ -1605,7 +1629,7 @@ export class DashboardBuilderComponent implements OnInit {
     this.canAddWidget = this.canAddCurrentWidget();
     this.dashboardWidgetCount = this.committedWidgets.length + (this.canAddWidget ? 1 : 0);
     this.previewGuidanceText = this.previewGuidance();
-    this.addWidgetTitle = this.canAddWidget ? 'Add current query as dashboard widget' : this.addWidgetGuidance();
+    this.addWidgetTitle = this.canAddWidget ? 'Save current chart to the dashboard page' : this.addWidgetGuidance();
     const nextStep = this.buildNextStep();
     this.nextStepTitle = nextStep.title;
     this.nextStepDetail = nextStep.detail;
@@ -1620,10 +1644,10 @@ export class DashboardBuilderComponent implements OnInit {
     if (this.queryModel.measures.some(measure => !measure.aggregation)) return { title: '5. Select Aggregation', detail: 'Add an Aggregation for every selected Measure.' };
     if (!this.canRunCurrentQuery) return { title: '6. Apply Filters', detail: this.previewGuidanceText };
     if (!this.selectedViz) return { title: '7. Select Visualization', detail: 'Choose a chart card. Incompatible cards explain what is missing.' };
-    if (!this.resultSet.columns.length || this.resultStale) return { title: '8. Preview', detail: 'Review Generated SQL, Preview Data, and Chart Preview.' };
-    if (!this.canAddWidget) return { title: '9. Add Widget', detail: this.addWidgetTitle };
-    if (!this.committedWidgets.length) return { title: '9. Add Widget', detail: 'Add this preview to create the first dashboard canvas widget.' };
-    return { title: '10. Dashboard Canvas', detail: `${this.committedWidgets.length} widget${this.committedWidgets.length === 1 ? '' : 's'} on the canvas. Add this widget or continue editing.` };
+    if (!this.resultSet.columns.length || this.resultStale) return { title: '8. Preview', detail: 'Review Preview Data and Chart Preview. Use View SQL Query only when needed.' };
+    if (!this.canAddWidget) return { title: '9. Save Widget', detail: this.addWidgetTitle };
+    if (!this.committedWidgets.length) return { title: '9. Save Widget', detail: 'Save this preview to create the first dashboard widget.' };
+    return { title: '10. Dashboard Page', detail: `${this.committedWidgets.length} widget${this.committedWidgets.length === 1 ? '' : 's'} saved. Save this widget or continue editing.` };
   }
 
   private hasBlockingQueryIssues(): boolean {
@@ -1732,6 +1756,22 @@ export class DashboardBuilderComponent implements OnInit {
   private measureCols(): BuilderColumn[] { return this.queryModel.measures.map(m => m.column); }
   measureNames(): string[] { return this.queryModel.measures.map(m => m.alias); }
 
+  isNumericCell(value: string | number): boolean {
+    return typeof value === 'number' || (value !== '' && Number.isFinite(Number(String(value).replace(/[$,%\s,]/g, ''))));
+  }
+
+  formatCell(value: string | number): string {
+    if (!this.isNumericCell(value)) return String(value ?? '');
+    const text = String(value);
+    const numeric = Number(text.replace(/[$,%\s,]/g, ''));
+    if (!Number.isFinite(numeric)) return text;
+    return numeric.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  cellTitle(value: string | number): string {
+    return String(value ?? '');
+  }
+
   private toNumber(value: unknown): number | null {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     const cleaned = String(value ?? '').replace(/[$,%\s,]/g, '');
@@ -1784,6 +1824,7 @@ export class DashboardBuilderComponent implements OnInit {
       tableRows: undefined,
       kpiTotal: undefined,
       kpiLabel: undefined,
+      kpiCaption: undefined,
       sql: result.sql,
       rowCount: result.rows.length,
       executionTimeMs: result.executionTimeMs,
@@ -1794,7 +1835,7 @@ export class DashboardBuilderComponent implements OnInit {
     if (viz === 'kpi') {
       const measure = query.measures[0];
       const valueIndex = result.columns.indexOf(measure.alias);
-      return { ...base, title: existing.title || measure.alias, chartType: null, kpiTotal: valueIndex >= 0 ? this.toNumber(result.rows[0]?.[valueIndex]) ?? 0 : 0, kpiLabel: measure.alias };
+      return { ...base, title: existing.title || this.kpiTitle(measure), chartType: null, kpiTotal: valueIndex >= 0 ? this.toNumber(result.rows[0]?.[valueIndex]) ?? 0 : 0, kpiLabel: this.kpiTitle(measure), kpiCaption: this.kpiCaption(measure) };
     }
     if (viz === 'table') {
       return { ...base, title: existing.title || 'Query results', chartType: null, tableColumns: result.columns, tableRows: result.rows };
@@ -1802,23 +1843,23 @@ export class DashboardBuilderComponent implements OnInit {
     if (viz === 'scatter') {
       const xIndex = result.columns.indexOf(query.measures[0].alias);
       const yIndex = result.columns.indexOf(query.measures[1].alias);
-      const points = result.rows.map(row => ({ x: this.toNumber(row[xIndex]) ?? 0, y: this.toNumber(row[yIndex]) ?? 0 }));
+      const points = this.chartDataTransform.toScatterRows(result.rows, String(xIndex), String(yIndex));
       return { ...base, chartType: 'scatter', points, title: existing.title || `${query.measures[1].alias} vs ${query.measures[0].alias}`, datasets: [{ label: `${query.measures[1].alias} vs ${query.measures[0].alias}`, data: [] }] };
     }
     const mt = this.meta(viz);
     const dim = query.dimensions[0];
     const labelIndex = result.columns.indexOf(dim.name);
-    const labels = result.rows.map(row => String(row[labelIndex] ?? ''));
-    const datasets = (mt.multi ? [query.measures[0]] : query.measures).map(measure => {
-      const valueIndex = result.columns.indexOf(measure.alias);
-      return { label: measure.alias, data: result.rows.map(row => this.toNumber(row[valueIndex]) ?? 0) };
-    });
+    const chartMeasures = mt.multi ? [query.measures[0]] : query.measures;
+    const valueKeys = chartMeasures.map(measure => String(result.columns.indexOf(measure.alias)));
+    const matrix = this.chartDataTransform.toSeriesMatrix(result.rows, String(labelIndex), valueKeys);
+    const datasets = chartMeasures.map((measure, index) => ({ label: measure.alias, data: matrix.valuesByKey[valueKeys[index]] ?? [] }));
+    const ranked = this.orderSeries(viz, matrix.labels, datasets, dim.type === 'date');
     return {
       ...base,
       chartType: mt.t,
       title: existing.title || `${query.measures.map(measure => measure.alias).join(', ')} by ${dim.name}`,
-      labels,
-      datasets,
+      labels: ranked.labels,
+      datasets: ranked.datasets,
       fill: mt.fill,
       multiColor: mt.multi,
       radial: mt.radial,
@@ -1831,7 +1872,15 @@ export class DashboardBuilderComponent implements OnInit {
   private kpiSpec(base: WidgetSpec, measure: QueryMeasure): WidgetSpec {
     const valueIndex = this.resultSet.columns.indexOf(measure.alias);
     const kpiTotal = valueIndex >= 0 ? this.toNumber(this.resultSet.rows[0]?.[valueIndex]) ?? 0 : 0;
-    return { ...base, title: base.title || measure.alias, kpiTotal, kpiLabel: measure.alias };
+    return { ...base, title: base.title || this.kpiTitle(measure), kpiTotal, kpiLabel: this.kpiTitle(measure), kpiCaption: this.kpiCaption(measure) };
+  }
+
+  private kpiTitle(measure: QueryMeasure): string {
+    return `${this.aggregationLabel(measure.aggregation)} ${this.displayName(measure.column)}`;
+  }
+
+  private kpiCaption(measure: QueryMeasure): string {
+    return `Single KPI from ${this.datasetName()}`;
   }
 
   private tableSpec(base: WidgetSpec): WidgetSpec {
@@ -1841,22 +1890,90 @@ export class DashboardBuilderComponent implements OnInit {
   private scatterSpec(base: WidgetSpec, meas: QueryMeasure[]): WidgetSpec {
     const xIndex = this.resultColumnIndex(meas[0].alias);
     const yIndex = this.resultColumnIndex(meas[1].alias);
-    const points = this.resultSet.rows.map(row => ({ x: this.toNumber(row[xIndex]) ?? 0, y: this.toNumber(row[yIndex]) ?? 0 }));
-    return { ...base, chartType: 'scatter', title: base.title || `${meas[1].alias} vs ${meas[0].alias}`, points, datasets: [{ label: `${meas[1].alias} vs ${meas[0].alias}`, data: [] }] };
+    const points = this.chartDataTransform.toScatterRows(this.resultSet.rows, String(xIndex), String(yIndex));
+    const title = `${meas[1].alias} vs ${meas[0].alias}`;
+    return { ...base, chartType: 'scatter', title: base.title || title, points, datasets: [{ label: title, data: [] }], xAxisTitle: meas[0].alias, yAxisTitle: meas[1].alias };
   }
 
   private chartSpec(base: WidgetSpec, viz: string, mt: ChartMeta, dims: BuilderColumn[], meas: QueryMeasure[]): WidgetSpec {
     const dim = dims[0];
     const labelIndex = this.resultColumnIndex(dim.name, dim.path);
-    const labels = this.resultSet.rows.map(row => String(row[labelIndex] ?? ''));
-    const datasets: Series[] = (mt.multi ? [meas[0]] : meas).map(m => {
-      const valueIndex = this.resultColumnIndex(m.alias);
-      return { label: m.alias, data: this.resultSet.rows.map(row => this.toNumber(row[valueIndex]) ?? 0) };
-    });
+    const chartMeasures = mt.multi ? [meas[0]] : meas;
+    const valueKeys = chartMeasures.map(measure => String(this.resultColumnIndex(measure.alias)));
+    const matrix = this.chartDataTransform.toSeriesMatrix(this.resultSet.rows, String(labelIndex), valueKeys);
+    const datasets: Series[] = chartMeasures.map((measure, index) => ({ label: measure.alias, data: matrix.valuesByKey[valueKeys[index]] ?? [] }));
+    const ranked = this.orderSeries(viz, matrix.labels, datasets, dim.type === 'date');
     return {
       ...base, chartType: mt.t, title: base.title || `${meas.map(m => m.alias).join(', ')} by ${dim.name}`,
-      labels, datasets, fill: mt.fill, multiColor: mt.multi, radial: mt.radial, indexAxis: mt.axis,
+      labels: ranked.labels, datasets: ranked.datasets, fill: mt.fill, multiColor: mt.multi, radial: mt.radial, indexAxis: mt.axis,
       stacked: viz === 'stacked'
+    };
+  }
+
+  private orderSeries(viz: string, labels: string[], datasets: Series[], dateDimension = false): { labels: string[]; datasets: Series[] } {
+    if (!datasets.length) return { labels, datasets };
+    const shouldRank = ['hbar', 'stacked'].includes(viz) && !dateDimension;
+    const shouldShapePie = viz === 'pie' || viz === 'donut' || viz === 'polar';
+    const shouldShapeRadar = viz === 'radar' && !dateDimension;
+    const shouldSortDate = ['line', 'area'].includes(viz) && dateDimension;
+    if (shouldShapePie) return this.shapePieSeries(labels, datasets);
+    if (shouldShapeRadar) return this.shapeRadarSeries(labels, datasets);
+    if (!shouldRank && !shouldSortDate) return { labels, datasets };
+
+    const order = labels
+      .map((label, index) => ({
+        label,
+        index,
+        sortValue: shouldSortDate
+          ? Date.parse(label)
+          : viz === 'stacked'
+            ? datasets.reduce((total, dataset) => total + (dataset.data[index] ?? 0), 0)
+            : datasets[0]?.data[index] ?? 0
+      }))
+      .sort((left, right) => shouldSortDate ? left.sortValue - right.sortValue : right.sortValue - left.sortValue);
+
+    return {
+      labels: order.map(item => item.label),
+      datasets: datasets.map(dataset => ({
+        ...dataset,
+        data: order.map(item => dataset.data[item.index] ?? 0)
+      }))
+    };
+  }
+
+  private shapePieSeries(labels: string[], datasets: Series[]): { labels: string[]; datasets: Series[] } {
+    const dataset = datasets[0];
+    if (!dataset) return { labels, datasets };
+    const slices = labels
+      .map((label, index) => ({ label, value: dataset.data[index] ?? 0 }))
+      .filter(slice => slice.value > 0)
+      .sort((left, right) => right.value - left.value);
+    const visible = slices.slice(0, 6);
+    const otherTotal = slices.slice(6).reduce((total, slice) => total + slice.value, 0);
+    const shaped = otherTotal > 0 ? [...visible, { label: 'Other', value: otherTotal }] : visible;
+    return {
+      labels: shaped.map(slice => slice.label),
+      datasets: [{ ...dataset, data: shaped.map(slice => slice.value) }]
+    };
+  }
+
+  private shapeRadarSeries(labels: string[], datasets: Series[]): { labels: string[]; datasets: Series[] } {
+    const order = labels
+      .map((label, index) => ({
+        label,
+        index,
+        total: datasets.reduce((sum, dataset) => sum + Math.max(0, dataset.data[index] ?? 0), 0)
+      }))
+      .filter(item => item.total > 0)
+      .sort((left, right) => right.total - left.total)
+      .slice(0, 8);
+
+    return {
+      labels: order.map(item => item.label),
+      datasets: datasets.map(dataset => ({
+        ...dataset,
+        data: order.map(item => dataset.data[item.index] ?? 0)
+      }))
     };
   }
 

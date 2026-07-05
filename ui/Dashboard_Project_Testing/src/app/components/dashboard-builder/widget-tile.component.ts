@@ -29,6 +29,7 @@ export interface WidgetSpec {
   layout?: { x: number; y: number; width: number; height: number };
   kpiTotal?: number;
   kpiLabel?: string;
+  kpiCaption?: string;
   tableColumns?: string[];
   tableRows?: (string | number)[][];
   showLabels?: boolean;
@@ -61,15 +62,16 @@ const PALETTE = ['#2563eb', '#60a5fa', '#93c5fd', '#1e40af', '#64748b', '#cbd5e1
 
         <div class="tile-kpi" *ngIf="spec.viz === 'kpi'">
           <div class="tk-num">{{ spec.kpiTotal | number }}</div>
-          <div class="tk-cap">Total {{ spec.kpiLabel }}</div>
-          <div class="tk-trend"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg> +12.5%</div>
+          <div class="tk-cap">{{ spec.kpiLabel }}</div>
+          <div class="tk-context" *ngIf="spec.kpiCaption">{{ spec.kpiCaption }}</div>
         </div>
 
         <div class="tile-table" *ngIf="spec.viz === 'table'">
+          <div class="table-summary">{{ spec.tableRows?.length || 0 | number }} rows · {{ spec.tableColumns?.length || 0 }} columns</div>
           <table>
-            <thead><tr><th *ngFor="let c of spec.tableColumns">{{ c }}</th></tr></thead>
+            <thead><tr><th *ngFor="let c of spec.tableColumns" [title]="c">{{ c }}</th></tr></thead>
             <tbody>
-              <tr *ngFor="let r of spec.tableRows"><td *ngFor="let cell of r">{{ cell }}</td></tr>
+              <tr *ngFor="let r of spec.tableRows"><td *ngFor="let cell of r" [class.numeric]="isNumericCell(cell)" [title]="cellTitle(cell)">{{ formatCell(cell) }}</td></tr>
             </tbody>
           </table>
         </div>
@@ -90,11 +92,14 @@ const PALETTE = ['#2563eb', '#60a5fa', '#93c5fd', '#1e40af', '#64748b', '#cbd5e1
     .tile-kpi { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .tk-num { font-size: 40px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; }
     .tk-cap { font-size: 12px; color: #94a3b8; text-transform: capitalize; margin-top: 2px; }
-    .tk-trend { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #059669; margin-top: 10px; }
-    .tile-table { height: 100%; overflow: auto; }
-    .tile-table table { width: 100%; border-collapse: collapse; }
-    .tile-table th { text-align: left; padding: 7px 10px; font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; border-bottom: 1px solid #eef1f6; position: sticky; top: 0; background: white; }
-    .tile-table td { padding: 7px 10px; font-size: 12px; color: #334155; border-bottom: 1px solid #f4f6fb; white-space: nowrap; }
+    .tk-context { font-size: 11px; color: #64748b; font-weight: 700; margin-top: 10px; text-align: center; }
+    .tile-table { height: 100%; overflow: auto; border: 1px solid #eef1f6; border-radius: 9px; }
+    .table-summary { position: sticky; top: 0; z-index: 2; background: #f8fafc; border-bottom: 1px solid #eef1f6; color: #64748b; font-size: 10px; font-weight: 800; padding: 7px 10px; text-transform: uppercase; }
+    .tile-table table { width: 100%; min-width: max-content; border-collapse: collapse; }
+    .tile-table th { text-align: left; padding: 7px 10px; font-size: 10px; font-weight: 800; color: #475569; text-transform: uppercase; border-bottom: 1px solid #eef1f6; position: sticky; top: 29px; background: white; z-index: 1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tile-table td { padding: 7px 10px; font-size: 12px; color: #334155; border-bottom: 1px solid #f4f6fb; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+    .tile-table td.numeric { text-align: right; font-variant-numeric: tabular-nums; color: #0f172a; }
+    .tile-table tbody tr:nth-child(even) { background: #fbfcfe; }
   `]
 })
 export class WidgetTileComponent implements AfterViewInit, OnChanges, OnDestroy {
@@ -112,6 +117,22 @@ export class WidgetTileComponent implements AfterViewInit, OnChanges, OnDestroy 
     this.chart?.destroy();
     this.chart = new Chart(this.canvas.nativeElement.getContext('2d')!, buildChartConfig(this.spec, true));
   }
+
+  isNumericCell(value: string | number): boolean {
+    return typeof value === 'number' || (value !== '' && Number.isFinite(Number(String(value).replace(/[$,%\s,]/g, ''))));
+  }
+
+  formatCell(value: string | number): string {
+    if (!this.isNumericCell(value)) return String(value ?? '');
+    const text = String(value);
+    const numeric = Number(text.replace(/[$,%\s,]/g, ''));
+    if (!Number.isFinite(numeric)) return text;
+    return numeric.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  cellTitle(value: string | number): string {
+    return String(value ?? '');
+  }
 }
 
 /** Shared Chart.js config builder — used by tiles and the builder preview. */
@@ -121,7 +142,7 @@ export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
   let data: any;
 
   if (s.chartType === 'scatter') {
-    data = { datasets: [{ label: s.datasets[0]?.label ?? '', data: s.points ?? [], backgroundColor: s.primary, pointRadius: pointSize + 2 }] };
+    data = { datasets: [{ label: s.datasets[0]?.label ?? '', data: s.points ?? [], backgroundColor: s.primary, borderColor: s.primary, pointRadius: compact ? 5 : 7, pointHoverRadius: compact ? 7 : 9 }] };
   } else if (s.multiColor) {
     // pie / doughnut / polar — one series, many colours
     data = { labels: s.labels, datasets: [{ data: s.datasets[0]?.data ?? [], backgroundColor: PALETTE, borderColor: '#fff', borderWidth: 2 }] };
@@ -134,12 +155,13 @@ export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
         return {
           label: d.label,
           data: d.data,
-          backgroundColor: s.fill ? c + '22' : c,
+          backgroundColor: s.fill ? c + '30' : c,
           borderColor: c,
           borderWidth: (s.chartType === 'line' || s.chartType === 'radar') ? 2.5 : 0,
-          fill: s.fill,
-          tension: 0.4,
-          pointRadius: (s.chartType === 'line' || s.chartType === 'radar') ? pointSize : 0,
+          fill: s.fill ? 'origin' : false,
+          tension: s.chartType === 'line' ? (s.fill ? 0.32 : 0.25) : 0.4,
+          pointRadius: s.chartType === 'line' ? (s.fill ? Math.max(1, pointSize - 1) : pointSize) : s.chartType === 'radar' ? pointSize : 0,
+          pointHoverRadius: s.chartType === 'line' ? pointSize + 2 : undefined,
           borderRadius: s.chartType === 'bar' ? (compact ? 5 : 6) : 0
         };
       })
@@ -149,6 +171,38 @@ export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
   const showLegend = s.showLegend;
   const legendPosition = (s.legendPosition ?? 'bottom').toLowerCase();
   const cartesian = s.chartType === 'bar' || s.chartType === 'line';
+  const pieLike = s.chartType === 'pie' || s.chartType === 'doughnut' || s.chartType === 'polarArea';
+  const scatter = s.chartType === 'scatter';
+  const categoryAxis = {
+    stacked: !!s.stacked,
+    title: { display: !!s.showAxisTitles, text: s.xAxisTitle ?? '' },
+    grid: { display: false },
+    ticks: { font: { size: fontSize }, color: '#94a3b8', maxRotation: s.chartType === 'line' ? 35 : 50 }
+  };
+  const valueAxis = {
+    beginAtZero: true,
+    stacked: !!s.stacked,
+    title: { display: !!s.showAxisTitles, text: s.yAxisTitle ?? '' },
+    grid: { color: '#f1f5f9' },
+    ticks: { font: { size: fontSize }, color: '#94a3b8' }
+  };
+  const cartesianScales = s.chartType === 'bar' && s.indexAxis === 'y'
+    ? {
+        x: valueAxis,
+        y: {
+          ...categoryAxis,
+          title: { display: !!s.showAxisTitles, text: s.xAxisTitle ?? '' },
+          ticks: {
+            ...categoryAxis.ticks,
+            autoSkip: false,
+            callback(this: any, value: string | number) {
+              const label = String(this.getLabelForValue?.(value) ?? value);
+              return label.length > 28 ? `${label.slice(0, 25)}...` : label;
+            }
+          }
+        }
+      }
+    : { y: valueAxis, x: categoryAxis };
 
   return {
     type: s.chartType,
@@ -157,13 +211,39 @@ export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: s.indexAxis,
+      cutout: s.chartType === 'doughnut' ? '62%' : undefined,
+      spacing: s.chartType === 'doughnut' ? 2 : undefined,
       plugins: {
-        legend: { display: showLegend, position: legendPosition, labels: { usePointStyle: true, boxWidth: 8, font: { size: fontSize } } }
+        legend: { display: showLegend, position: legendPosition, labels: { usePointStyle: true, boxWidth: 8, font: { size: fontSize } } },
+        tooltip: scatter ? {
+          callbacks: {
+            label(context: any) {
+              const point = context.raw ?? {};
+              const xLabel = s.xAxisTitle || 'X';
+              const yLabel = s.yAxisTitle || 'Y';
+              return `${xLabel}: ${Number(point.x ?? 0).toLocaleString()} · ${yLabel}: ${Number(point.y ?? 0).toLocaleString()}`;
+            }
+          }
+        } : pieLike ? {
+          callbacks: {
+            label(context: any) {
+              const values = context.dataset.data as number[];
+              const total = values.reduce((sum, value) => sum + Number(value || 0), 0);
+              const value = Number(context.raw || 0);
+              const percent = total ? Math.round((value / total) * 100) : 0;
+              return `${context.label}: ${value.toLocaleString()} (${percent}%)`;
+            }
+          }
+        } : undefined
       },
       scales: s.chartType === 'scatter'
         ? { x: { type: 'linear', position: 'bottom', title: { display: !!s.showAxisTitles, text: s.xAxisTitle ?? '' }, grid: { color: '#f1f5f9' }, ticks: { font: { size: fontSize }, color: '#94a3b8' } }, y: { title: { display: !!s.showAxisTitles, text: s.yAxisTitle ?? '' }, grid: { color: '#f1f5f9' }, ticks: { font: { size: fontSize }, color: '#94a3b8' } } }
         : cartesian
-          ? { y: { beginAtZero: true, stacked: !!s.stacked, title: { display: !!s.showAxisTitles, text: s.yAxisTitle ?? '' }, grid: { color: '#f1f5f9' }, ticks: { font: { size: fontSize }, color: '#94a3b8' } }, x: { stacked: !!s.stacked, title: { display: !!s.showAxisTitles, text: s.xAxisTitle ?? '' }, grid: { display: false }, ticks: { font: { size: fontSize }, color: '#94a3b8' } } }
+          ? cartesianScales
+          : s.chartType === 'polarArea'
+            ? { r: { beginAtZero: true, grid: { color: '#e2e8f0' }, angleLines: { color: '#e2e8f0' }, ticks: { display: !compact, backdropColor: 'transparent', color: '#94a3b8', font: { size: fontSize } } } }
+          : s.chartType === 'radar'
+            ? { r: { beginAtZero: true, grid: { color: '#e2e8f0' }, angleLines: { color: '#cbd5e1' }, pointLabels: { color: '#475569', font: { size: fontSize } }, ticks: { display: !compact, backdropColor: 'transparent', color: '#94a3b8', font: { size: fontSize } } } }
           : {}
     }
   };

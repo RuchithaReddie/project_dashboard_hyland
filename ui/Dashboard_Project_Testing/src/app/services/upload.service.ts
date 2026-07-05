@@ -150,8 +150,9 @@ export class UploadService {
     return this.datasets;
   }
 
-  async listDashboards(): Promise<DashboardSummary[]> {
-    const response = await firstValueFrom(this.http.get<ApiResponse<DashboardSummary[]>>('/api/dashboards'));
+  async listDashboards(datasetId?: number): Promise<DashboardSummary[]> {
+    const options = datasetId ? { params: new HttpParams().set('datasetId', datasetId) } : undefined;
+    const response = await firstValueFrom(this.http.get<ApiResponse<DashboardSummary[]>>('/api/dashboards', options));
     return response.data ?? [];
   }
 
