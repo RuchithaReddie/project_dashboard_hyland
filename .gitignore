@@ -1,0 +1,17 @@
+# Maven
+target/
+
+# Angular
+ui/Dashboard_Project_Testing/node_modules/
+ui/Dashboard_Project_Testing/dist/
+ui/Dashboard_Project_Testing/.angular/
+
+# IDE
+.vscode/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
