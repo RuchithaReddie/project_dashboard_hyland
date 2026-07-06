@@ -15,6 +15,8 @@ import { QueryExecutionService } from '../../services/query-execution.service';
 import { BuilderValidationService } from '../../services/builder-validation.service';
 import { ChartRecommendationService } from '../../services/chart-recommendation.service';
 import { ChartDataTransformService } from '../../services/chart-data-transform.service';
+import { AiAssistantComponent } from '../../ai/components/ai-assistant.component';
+import { UserIntent } from '../../ai/models/user-intent.model';
 import {
   Aggregation,
   BuilderField,
@@ -57,7 +59,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
 @Component({
   selector: 'app-dashboard-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, WidgetTileComponent],
+  imports: [CommonModule, FormsModule, RouterLink, WidgetTileComponent, AiAssistantComponent],
   template: `
     <div class="builder" [class.dragging]="dragging">
       <!-- Toolbar -->
@@ -171,7 +173,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
             <div class="query-grid">
               <div class="query-card drop-zone" (dragover)="allowFieldDrop($event, 'dimension')" (drop)="dropField('dimension')">
                 <div class="section-label">3. CHOOSE DIMENSIONS</div>
-                <p class="card-helper">Pick the categories to group by, such as Severity or Page URL.</p>
+                <p class="card-helper">Pick the categories, dates, or boolean fields to group by.</p>
                 <div class="chips compact">
                   <span class="chip" *ngFor="let c of queryModel.dimensions">
                     <span class="col-badge sm" [ngClass]="c.type">{{ glyph(c.type) }}</span>
@@ -317,7 +319,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
                   <div class="ph compact" *ngIf="!previewColumns.length"><p>{{ canRunCurrentQuery ? 'Preview data will appear after you click Preview.' : previewGuidanceText }}</p></div>
                 </div>
                 <div class="chart-pane preview-card">
-                  <div class="preview-section-title">Chart Preview</div>
+                  <div class="preview-section-title">{{ selectedViz ? selectedVizLabel() + ' Preview' : 'Chart Preview' }}</div>
                   <div class="chart-wrap" *ngIf="selectedViz && resultSet.columns.length && isChartViz(selectedViz)"><canvas #previewCanvas></canvas></div>
 
                   <div class="kpi-preview" *ngIf="selectedViz === 'kpi' && resultSet.columns.length">
@@ -332,8 +334,10 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
           </div>
         </section>
 
-        <!-- RIGHT: style options -->
+        <!-- RIGHT: AI assistant + style options -->
         <aside class="right">
+          <app-ai-assistant [fields]="availableColumns" (applyToChart)="applyAiIntent($event)"></app-ai-assistant>
+          <div class="right-divider"></div>
           <div class="right-head">Widget Properties</div>
           <label class="prop-field">
             <span>Widget Name</span>
@@ -569,7 +573,9 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
     .table-preview td.numeric { text-align: right; font-variant-numeric: tabular-nums; color: #0f172a; }
     .table-preview tbody tr:nth-child(even) { background: #fbfcfe; }
 
-    .right { flex: 0 0 240px; width: 240px; min-height: 0; background: white; border-left: 1px solid #e8ebf2; padding: 18px; overflow-y: auto; overflow-x: hidden; }
+    .right { flex: 0 0 360px; width: 360px; min-height: 0; background: white; border-left: 1px solid #e8ebf2; padding: 18px; overflow-y: auto; overflow-x: hidden; }
+    .right app-ai-assistant { display: block; margin: -18px -18px 18px; }
+    .right-divider { height: 1px; background: #e8ebf2; margin: 0 -18px 18px; }
     .right-head { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 16px; }
     .prop-field { display: grid; gap: 6px; margin-bottom: 14px; }
     .prop-field span, .check-row span { font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.35px; }
@@ -590,7 +596,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
 
     @media (max-width: 1200px) {
       .rail { width: 190px; }
-      .right { flex-basis: 190px; width: 190px; }
+      .right { flex-basis: 300px; width: 300px; }
       .query-grid, .preview-split, .dataset-card, .field-inspector { grid-template-columns: 1fr; }
       .section-intro { border-right: none; border-bottom: 1px solid #eef1f6; padding: 0 0 10px; }
       .query-story { grid-template-columns: 1fr; }
@@ -611,6 +617,7 @@ const FRIENDLY_ACRONYMS = new Set(['id', 'url', 'uri', 'uuid', 'guid', 'api', 'j
       .rail-resizer { display: none; }
       .center { overflow: visible; padding: 16px; }
       .right { width: auto; max-height: none; overflow: visible; border-left: none; border-top: 1px solid #e8ebf2; }
+      .right app-ai-assistant { margin: -18px -18px 18px; }
       .canvas-grid, .viz-grid { grid-template-columns: 1fr; }
       .step-panel { padding: 16px; }
     }
@@ -829,9 +836,10 @@ export class DashboardBuilderComponent implements OnInit {
 
   private virtualMeasures(fields: BuilderColumn[]): BuilderColumn[] {
     const hasUsefulNumericField = fields.some(field => field.type === 'number' && this.columnValues(field).some(value => this.toNumber(value as string | number) !== null));
-    if (hasUsefulNumericField) return [];
+    const rowCountMeasure: BuilderColumn = { name: 'Row Count', path: '__rowCount', type: 'number', uploadedType: 'number', isVirtual: true, virtualKind: 'rowCount', defaultAggregation: 'count' };
+    if (hasUsefulNumericField) return [rowCountMeasure];
     return [
-      { name: '__rowCount', path: '__rowCount', type: 'number', uploadedType: 'number', isVirtual: true, virtualKind: 'rowCount', defaultAggregation: 'sum' },
+      rowCountMeasure,
       { name: '__distinctRecordCount', path: '__distinctRecordCount', type: 'number', uploadedType: 'number', isVirtual: true, virtualKind: 'distinctRecordCount', defaultAggregation: 'sum' },
       { name: '__recordPercentage', path: '__recordPercentage', type: 'number', uploadedType: 'number', isVirtual: true, virtualKind: 'recordPercentage', defaultAggregation: 'sum' }
     ];
@@ -964,7 +972,7 @@ export class DashboardBuilderComponent implements OnInit {
   }
 
   private measurePhrase(): string {
-    if (!this.queryModel.measures.length) return 'Select a measure, such as Finding Count';
+    if (!this.queryModel.measures.length) return 'Select a numeric or countable measure';
     return this.queryModel.measures.map(measure => measure.alias).join(', ');
   }
 
@@ -1206,9 +1214,32 @@ export class DashboardBuilderComponent implements OnInit {
   pickViz(key: string) {
     this.selectedViz = key;
     this.queryError = this.allowed(key) ? '' : this.compatibilityReason(key);
+    this.showPreviewPanel = true;
     this.syncWidgetProperties(false);
     this.refreshBuilderState();
+    if (this.canRunQuery() && (!this.resultSet.columns.length || this.resultStale)) {
+      this.runQuery();
+      return;
+    }
     if (this.resultSet.columns.length) this.refreshPreview();
+  }
+
+  applyAiIntent(intent: UserIntent) {
+    const dimension = this.findColumnByIntentName(intent.dimension, field => this.canBeDimension(field));
+    const metric = this.findColumnByIntentName(intent.metric, field => this.canBeMeasure(field));
+    const chartType = intent.chartType === 'auto' ? null : intent.chartType;
+
+    this.queryModel.dimensions = dimension ? [dimension] : [];
+    this.queryModel.measures = metric ? [this.createMeasure(metric)] : [];
+    if (this.queryModel.measures[0] && this.aggregationRules.isValid(this.queryModel.measures[0].column, intent.aggregation)) {
+      this.queryModel.measures[0].aggregation = intent.aggregation;
+      this.updateMeasureAlias(this.queryModel.measures[0]);
+    }
+
+    this.selectedViz = chartType;
+    this.showPreviewPanel = true;
+    this.markQueryDirty();
+    if (chartType) this.pickViz(chartType);
   }
 
   addFilter() {
@@ -1551,6 +1582,19 @@ export class DashboardBuilderComponent implements OnInit {
   setPalette(i: number) { this.selPalette = i; if (this.isChartViz(this.selectedViz)) setTimeout(() => this.renderChart(), 0); }
   setLegend(p: string) { this.legendPos = p; if (this.isChartViz(this.selectedViz)) setTimeout(() => this.renderChart(), 0); }
 
+  private findColumnByIntentName(name: string, predicate: (field: BuilderColumn) => boolean): BuilderColumn | null {
+    const normalized = this.normalizeIntentName(name);
+    if (!normalized) return null;
+    return this.availableColumns.find(field => predicate(field) && this.normalizeIntentName(field.name) === normalized)
+      ?? this.availableColumns.find(field => predicate(field) && this.normalizeIntentName(field.path ?? '') === normalized)
+      ?? this.availableColumns.find(field => predicate(field) && (this.normalizeIntentName(field.name).includes(normalized) || this.normalizeIntentName(field.path ?? '').includes(normalized)))
+      ?? null;
+  }
+
+  private normalizeIntentName(value: string): string {
+    return String(value ?? '').trim().toLowerCase().replace(/[\s_.-]+/g, '');
+  }
+
   // ---- resizable rail ----
   startDrag(e: MouseEvent) { this.dragging = true; this.dragStartX = e.clientX; this.dragStartW = this.railWidth; e.preventDefault(); }
   @HostListener('document:mousemove', ['$event'])
@@ -1639,7 +1683,7 @@ export class DashboardBuilderComponent implements OnInit {
     if (this.builderLoading) return { title: 'Loading dataset', detail: 'Fields and preview data are being prepared.' };
     if (!this.upload.hasData) return { title: '1. Select Dataset', detail: 'Use View Uploaded Data to load data before building widgets.' };
     if (!this.queryModel.table) return { title: '2. Select Table', detail: 'Choose the table that contains the fields for this widget.' };
-    if (!this.queryModel.dimensions.length) return { title: '3. Choose Dimensions', detail: 'Choose one category such as Severity, Impact, or Page URL.' };
+    if (!this.queryModel.dimensions.length) return { title: '3. Choose Dimensions', detail: 'Choose one category, date, or boolean field from the uploaded dataset.' };
     if (!this.queryModel.measures.length) return { title: '4. Choose Measures', detail: 'Select one Measure so the builder can calculate a value.' };
     if (this.queryModel.measures.some(measure => !measure.aggregation)) return { title: '5. Select Aggregation', detail: 'Add an Aggregation for every selected Measure.' };
     if (!this.canRunCurrentQuery) return { title: '6. Apply Filters', detail: this.previewGuidanceText };

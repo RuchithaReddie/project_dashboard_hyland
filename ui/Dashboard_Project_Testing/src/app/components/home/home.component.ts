@@ -26,7 +26,7 @@ interface Report {
       <!-- Welcome banner -->
       <div class="welcome">
         <div class="welcome-text">
-          <h1>Welcome, Alexander</h1>
+          <h1>Welcome</h1>
           <p>Unlock deep insights with the Dynamic Dashboard Builder. Your data is ready for exploration—start by uploading a new report or pick up where you left off.</p>
           <div class="welcome-actions">
             <button class="btn primary" routerLink="/builder">
@@ -128,7 +128,7 @@ interface Report {
               </td>
               <td class="muted">{{ r.date }}</td>
               <td>
-                <span class="stat" [class.proc]="r.status==='Processed'" [class.analy]="r.status==='Analyzing'">
+                <span class="stat" [class.proc]="isReadyStatus(r.status)" [class.analy]="isProcessingStatus(r.status)">
                   <span class="sdot"></span>{{ r.status }}
                 </span>
               </td>
@@ -312,7 +312,7 @@ export class HomeComponent implements OnInit {
       this.reports = datasets.map((dataset) => ({
         name: dataset.originalFileName || dataset.name,
         date: dataset.uploadedAt ? new Date(dataset.uploadedAt).toLocaleDateString() : 'Not available',
-        status: dataset.status || 'Uploaded',
+        status: dataset.status || 'Unknown',
         records: 0,
         locked: false
       }));
@@ -336,4 +336,7 @@ export class HomeComponent implements OnInit {
     ];
     return thumbs[index % thumbs.length];
   }
+
+  isReadyStatus(status: string): boolean { return /ready|uploaded|processed|complete|success/i.test(status); }
+  isProcessingStatus(status: string): boolean { return /processing|analyzing|pending|running/i.test(status); }
 }

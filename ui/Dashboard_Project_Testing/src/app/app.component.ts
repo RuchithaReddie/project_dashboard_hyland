@@ -36,10 +36,10 @@ import { SidebarComponent } from './components/sidebar/sidebar.component';
               <span class="dot"></span>
             </button>
             <div class="user-chip">
-              <div class="avatar">AS</div>
+              <div class="avatar">{{ userInitials }}</div>
               <div class="user-meta">
-                <span class="user-name">Alexander S.</span>
-                <span class="user-role">Admin Access</span>
+                <span class="user-name">{{ userName }}</span>
+                <span class="user-role">{{ userRole }}</span>
               </div>
             </div>
           </div>
@@ -214,4 +214,12 @@ import { SidebarComponent } from './components/sidebar/sidebar.component';
 })
 export class AppComponent {
   title = 'Dynamic Dashboard';
+  readonly userName = localStorage.getItem('dashboardUserName') ?? '';
+  readonly userRole = localStorage.getItem('dashboardUserRole') ?? '';
+  readonly userInitials = this.userName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase() ?? '')
+    .join('');
 }

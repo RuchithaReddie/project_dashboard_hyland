@@ -16,15 +16,15 @@ import { CommonModule } from '@angular/common';
         <h2>Account</h2>
         <div class="field">
           <div class="label"><span>Email Address</span><small>Primary email for your account</small></div>
-          <input value="alexander@hyland.com" readonly />
+          <input [value]="account.email" readonly />
         </div>
         <div class="field">
           <div class="label"><span>Full Name</span><small>Your display name</small></div>
-          <input value="Alexander Sterling" />
+          <input [value]="account.name" />
         </div>
         <div class="field">
-          <div class="label"><span>Organization</span><small>Current workspace</small></div>
-          <input value="Hyland Analytics" readonly />
+          <div class="label"><span>Organization</span><small>{{ account.organization || 'Not set' }}</small></div>
+          <input [value]="account.organization" readonly />
         </div>
       </div>
 
@@ -87,6 +87,12 @@ import { CommonModule } from '@angular/common';
   `]
 })
 export class SettingsComponent {
+  account = {
+    email: localStorage.getItem('dashboardUserEmail') ?? '',
+    name: localStorage.getItem('dashboardUserName') ?? '',
+    organization: localStorage.getItem('dashboardOrganization') ?? ''
+  };
+
   toggles = [
     { name: 'Auto-refresh dashboards', desc: 'Refresh live data every 5 minutes', on: true },
     { name: 'Show grid lines', desc: 'Display alignment grid in the builder', on: true },

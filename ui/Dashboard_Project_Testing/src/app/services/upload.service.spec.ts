@@ -26,18 +26,13 @@ class FailingDatasetUploadService extends UploadService {
 }
 
 describe('UploadService', () => {
-  it('falls back to demo data when the selected backend dataset cannot load', async () => {
+  it('does not replace backend dataset failures with static demo data', async () => {
     const service = new FailingDatasetUploadService();
 
-    const tables = await service.ensureDatasetLoaded();
+    await expectAsync(service.ensureDatasetLoaded()).toBeRejectedWithError('Backend timed out');
 
-    expect(tables.length).toBe(1);
-    expect(tables[0].name).toBe('Sales Performance Demo');
-    expect(tables[0].columns).toContain('Region');
-    expect(tables[0].columns).toContain('Sales');
-    expect(tables[0].rows.length).toBeGreaterThan(0);
-    expect(service.hasData).toBeTrue();
-    expect(service.datasetDetails?.status).toBe('DEMO');
-    expect(service.selectedDatasetId).toBeNull();
+    expect(service.hasData).toBeFalse();
+    expect(service.datasetDetails).toBeNull();
+    expect(service.selectedDatasetId).toBe(42);
   });
 });

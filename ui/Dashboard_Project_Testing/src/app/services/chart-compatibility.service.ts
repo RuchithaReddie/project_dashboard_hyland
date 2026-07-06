@@ -25,20 +25,6 @@ interface Signature { str: number; num: number; date: number; dim: number; total
  */
 @Injectable({ providedIn: 'root' })
 export class ChartCompatibilityService {
-  /** The columns a user can pick from (demo dataset). */
-  readonly columns: Column[] = [
-    { name: 'Department', type: 'string' },
-    { name: 'Region', type: 'string' },
-    { name: 'Status', type: 'string' },
-    { name: 'Priority', type: 'string' },
-    { name: 'Month', type: 'date' },
-    { name: 'blockers', type: 'number' },
-    { name: 'severe', type: 'number' },
-    { name: 'major', type: 'number' },
-    { name: 'costUsd', type: 'number' },
-    { name: 'tickets', type: 'number' }
-  ];
-
   readonly vizTypes: VizDef[] = [
     { key: 'kpi', label: 'KPI', desc: 'A single headline metric', requirement: 'Exactly 1 number', icon: `<svg viewBox="0 0 24 24" fill="none"><path d="M4 16a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.3"/><path d="M12 16l5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16" r="1.8" fill="currentColor"/></svg>` },
     { key: 'bar', label: 'BAR CHART', desc: 'Compare across categories', requirement: '1 category + 1 or more numbers', icon: `<svg viewBox="0 0 24 24" fill="none"><rect x="4" y="12" width="4.2" height="8" rx="1.3" fill="currentColor" opacity="0.4"/><rect x="9.9" y="6" width="4.2" height="14" rx="1.3" fill="currentColor"/><rect x="15.8" y="9" width="4.2" height="11" rx="1.3" fill="currentColor" opacity="0.4"/></svg>` },
@@ -82,33 +68,4 @@ export class ChartCompatibilityService {
     }
   }
 
-  // ---------- dummy data ----------
-  private readonly dimLabels: Record<string, string[]> = {
-    Department: ['Engineering', 'Sales', 'Operations', 'Finance', 'HR', 'IT'],
-    Region: ['North America', 'EMEA', 'APAC', 'LATAM'],
-    Status: ['Active', 'Pending', 'Resolved', 'Closed'],
-    Priority: ['Critical', 'High', 'Medium', 'Low'],
-    Month: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug']
-  };
-
-  labelsFor(name: string): string[] {
-    return this.dimLabels[name] ?? ['A', 'B', 'C', 'D'];
-  }
-
-  valuesFor(measure: string, count: number): number[] {
-    let seed = this.hash(measure);
-    const base = measure === 'costUsd' ? 4000 : measure === 'tickets' ? 600 : 25;
-    const out: number[] = [];
-    for (let i = 0; i < count; i++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      out.push(Math.round(base * (0.35 + seed / 4294967296)));
-    }
-    return out;
-  }
-
-  private hash(s: string): number {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return h >>> 0;
-  }
 }

@@ -2,7 +2,6 @@ com\hyland\metadatadashboardbuilder\compatibility\CompatibleFieldDTO.class
 com\hyland\metadatadashboardbuilder\schema\FieldMetadata$FieldMetadataBuilder.class
 com\hyland\metadatadashboardbuilder\dto\response\UploadDatasetResponse$UploadDatasetResponseBuilder.class
 com\hyland\metadatadashboardbuilder\compatibility\CompatibilityValidator.class
-com\hyland\metadatadashboardbuilder\repository\FindingRepository.class
 com\hyland\metadatadashboardbuilder\entity\WidgetConfiguration.class
 com\hyland\metadatadashboardbuilder\controller\DatasetController.class
 com\hyland\metadatadashboardbuilder\sqlbuilder\SqlParameter.class
@@ -24,12 +23,10 @@ com\hyland\metadatadashboardbuilder\dto\request\UploadDatasetRequest$UploadDatas
 com\hyland\metadatadashboardbuilder\schema\SchemaDiscoveryServiceImpl.class
 com\hyland\metadatadashboardbuilder\dto\request\CreateDashboardRequest.class
 com\hyland\metadatadashboardbuilder\metadataengine\MetadataSummary$MetadataSummaryBuilder.class
-com\hyland\metadatadashboardbuilder\dto\response\FindingResponse.class
 com\hyland\metadatadashboardbuilder\dataset\DatasetService.class
 com\hyland\metadatadashboardbuilder\dto\response\DatasetResponse.class
 com\hyland\metadatadashboardbuilder\metadataengine\MetadataService.class
 com\hyland\metadatadashboardbuilder\service\impl\UploadServiceImpl.class
-com\hyland\metadatadashboardbuilder\entity\AuditSectionItem.class
 com\hyland\metadatadashboardbuilder\controller\DatasetController$2.class
 com\hyland\metadatadashboardbuilder\querybuilder\LogicalAggregation.class
 com\hyland\metadatadashboardbuilder\sqlbuilder\PostgreSqlDialect.class
@@ -38,7 +35,6 @@ com\hyland\metadatadashboardbuilder\dto\response\WidgetResponse$WidgetResponseBu
 com\hyland\metadatadashboardbuilder\dto\request\CreateWidgetRequest$CreateWidgetRequestBuilder.class
 com\hyland\metadatadashboardbuilder\chartdefinition\ChartDefinitionServiceImpl.class
 com\hyland\metadatadashboardbuilder\controller\DatasetController$1.class
-com\hyland\metadatadashboardbuilder\dto\response\FindingResponse$FindingResponseBuilder.class
 com\hyland\metadatadashboardbuilder\controller\ChartDefinitionController.class
 com\hyland\metadatadashboardbuilder\dataset\DatasetSummaryDTO.class
 com\hyland\metadatadashboardbuilder\repository\DashboardRepository.class
@@ -50,7 +46,6 @@ com\hyland\metadatadashboardbuilder\chartdefinition\AggregationType.class
 com\hyland\metadatadashboardbuilder\controller\UploadController.class
 com\hyland\metadatadashboardbuilder\dto\request\CreateDashboardRequest$CreateDashboardRequestBuilder.class
 com\hyland\metadatadashboardbuilder\compatibility\CompatibilityRequestDTO.class
-com\hyland\metadatadashboardbuilder\dto\response\AuditSectionItemResponse.class
 com\hyland\metadatadashboardbuilder\controller\HomeController.class
 com\hyland\metadatadashboardbuilder\entity\Dataset.class
 com\hyland\metadatadashboardbuilder\controller\QueryController.class
@@ -60,7 +55,6 @@ com\hyland\metadatadashboardbuilder\querybuilder\LogicalField.class
 com\hyland\metadatadashboardbuilder\querybuilder\LogicalGroupBy.class
 com\hyland\metadatadashboardbuilder\controller\DashboardController.class
 com\hyland\metadatadashboardbuilder\service\UploadService.class
-com\hyland\metadatadashboardbuilder\dto\response\AuditSectionsResponse$AuditSectionsResponseBuilder.class
 com\hyland\metadatadashboardbuilder\dto\response\DatasetComparisonResponse.class
 com\hyland\metadatadashboardbuilder\entity\DatasetField.class
 com\hyland\metadatadashboardbuilder\metadataengine\MetadataSummary.class
@@ -81,14 +75,10 @@ com\hyland\metadatadashboardbuilder\dataset\DatasetSummaryDTO$DatasetSummaryDTOB
 com\hyland\metadatadashboardbuilder\sqlbuilder\SqlQuery$SqlQueryBuilder.class
 com\hyland\metadatadashboardbuilder\chartdefinition\ChartRoleDTO.class
 com\hyland\metadatadashboardbuilder\schema\FieldMetadata.class
-com\hyland\metadatadashboardbuilder\controller\DatasetController$3.class
 com\hyland\metadatadashboardbuilder\dto\request\QueryRequest.class
-com\hyland\metadatadashboardbuilder\entity\Finding.class
 com\hyland\metadatadashboardbuilder\dto\response\UploadDatasetResponse.class
-com\hyland\metadatadashboardbuilder\repository\AuditSectionItemRepository.class
 com\hyland\metadatadashboardbuilder\schema\SchemaDiscoveryResult$SchemaDiscoveryResultBuilder.class
 com\hyland\metadatadashboardbuilder\entity\Widget.class
-com\hyland\metadatadashboardbuilder\dto\response\AuditSectionsResponse.class
 com\hyland\metadatadashboardbuilder\sqlbuilder\SqlDialect.class
 com\hyland\metadatadashboardbuilder\dto\response\QueryResponse$QueryResponseBuilder.class
 com\hyland\metadatadashboardbuilder\Application.class
@@ -125,6 +115,5 @@ com\hyland\metadatadashboardbuilder\dto\response\DatasetFieldResponse$DatasetFie
 com\hyland\metadatadashboardbuilder\schema\SchemaDiscoveryResult.class
 com\hyland\metadatadashboardbuilder\sqlbuilder\SqlGenerationResult$SqlGenerationResultBuilder.class
 com\hyland\metadatadashboardbuilder\querybuilder\LogicalQuery$LogicalQueryBuilder.class
-com\hyland\metadatadashboardbuilder\dto\response\AuditSectionItemResponse$AuditSectionItemResponseBuilder.class
 com\hyland\metadatadashboardbuilder\querybuilder\LogicalSort.class
 com\hyland\metadatadashboardbuilder\repository\DatasetFieldRepository.class

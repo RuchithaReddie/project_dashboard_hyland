@@ -7,20 +7,20 @@ import { DashboardWorkspaceService } from '../../services/dashboard-workspace.se
 import { DatasetDetails, DatasetFieldResponse, UploadService } from '../../services/upload.service';
 
 class MockUploadService {
-  private readonly demoTable: DataTable = {
-    name: 'Sales Performance Demo',
-    columns: ['Region', 'Product', 'Quarter', 'Sales', 'Profit', 'Units', 'Customer Segment'],
+  private readonly testTable: DataTable = {
+    name: 'Generic Mixed Dataset',
+    columns: ['Category A', 'Category B', 'Period Label', 'Metric Currency', 'Metric Amount', 'Metric Count', 'Group Label'],
     types: ['text', 'text', 'text', 'money', 'money', 'num', 'text'],
     rows: [
-      ['North', 'Workflow', 'Q1', 124000, 31000, 186, 'Enterprise'],
-      ['North', 'Content Services', 'Q2', 138500, 36200, 204, 'Enterprise'],
-      ['South', 'Workflow', 'Q1', 98000, 21400, 151, 'Mid Market'],
-      ['East', 'Content Services', 'Q1', 151200, 42750, 219, 'Enterprise']
+      ['Alpha', 'One', 'P1', 124000, 31000, 186, 'Large'],
+      ['Alpha', 'Two', 'P2', 138500, 36200, 204, 'Large'],
+      ['Beta', 'One', 'P1', 98000, 21400, 151, 'Medium'],
+      ['Gamma', 'Two', 'P1', 151200, 42750, 219, 'Large']
     ]
   };
 
   tables: DataTable[] = [];
-  fileName = 'sales-performance-demo.json';
+  fileName = 'generic-mixed-dataset.json';
   datasetDetails: DatasetDetails | null = null;
   datasetFields: DatasetFieldResponse[] = [];
   selectedDatasetId: number | null = null;
@@ -29,25 +29,25 @@ class MockUploadService {
 
   async ensureDatasetLoaded(): Promise<DataTable[]> {
     this.tables = [{
-      ...this.demoTable,
-      columns: [...this.demoTable.columns],
-      types: [...this.demoTable.types],
-      rows: this.demoTable.rows.map(row => [...row])
+      ...this.testTable,
+      columns: [...this.testTable.columns],
+      types: [...this.testTable.types],
+      rows: this.testTable.rows.map(row => [...row])
     }];
     this.datasetDetails = {
       id: 0,
-      name: this.demoTable.name,
+      name: this.testTable.name,
       originalFileName: this.fileName,
-      status: 'DEMO',
+      status: 'TEST',
       uploadedBy: 'test-user',
       uploadedAt: new Date('2026-01-01T00:00:00.000Z').toISOString(),
       lastAccessedAt: new Date('2026-01-01T00:00:00.000Z').toISOString()
     };
-    this.datasetFields = this.demoTable.columns.map((column, index) => ({
+    this.datasetFields = this.testTable.columns.map((column, index) => ({
       fieldName: column,
       fieldPath: column,
-      dataType: this.demoTable.types[index] === 'num' || this.demoTable.types[index] === 'money' ? 'NUMBER' : 'STRING',
-      role: this.demoTable.types[index] === 'num' || this.demoTable.types[index] === 'money' ? 'measure' : 'dimension',
+      dataType: this.testTable.types[index] === 'num' || this.testTable.types[index] === 'money' ? 'NUMBER' : 'STRING',
+      role: this.testTable.types[index] === 'num' || this.testTable.types[index] === 'money' ? 'measure' : 'dimension',
       isNullable: false
     }));
     return this.tables;
@@ -78,12 +78,12 @@ describe('DashboardBuilderComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('loads a selectable demo dataset and renders a filtered chart preview', async () => {
+  it('loads a selectable mixed dataset and renders a filtered chart preview', async () => {
     await component.ngOnInit();
     fixture.detectChanges();
 
-    expect(component.availableColumns.map(column => column.name)).toContain('Region');
-    expect(component.availableColumns.map(column => column.name)).toContain('Sales');
+    expect(component.availableColumns.map(column => column.name)).toContain('Category A');
+    expect(component.availableColumns.map(column => column.name)).toContain('Metric Currency');
     expect(component.queryModel.dimensions.length).toBe(1);
     expect(component.queryModel.measures.length).toBe(1);
     expect(component.selectedViz).toBe('bar');

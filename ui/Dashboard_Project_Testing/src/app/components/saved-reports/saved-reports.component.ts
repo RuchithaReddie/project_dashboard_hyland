@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { DashboardSummary, DatasetSummary, UploadService } from '../../services/upload.service';
 
 interface Saved {
+  id: number;
   name: string;
   dataset: string;
   created: string;
@@ -48,9 +50,11 @@ interface Saved {
               <td>
                 <div class="row-actions">
                   <button class="row-btn">Open</button>
-                  <button class="row-btn danger">Delete</button>
                 </div>
               </td>
+            </tr>
+            <tr *ngIf="!reports.length">
+              <td colspan="5" class="empty">No saved dashboards yet.</td>
             </tr>
           </tbody>
         </table>
@@ -80,16 +84,34 @@ interface Saved {
     .row-actions { display: flex; gap: 8px; }
     .row-btn { background: white; border: 1px solid #e2e8f0; color: #2563eb; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .row-btn:hover { background: #eff6ff; border-color: #bfdbfe; }
-    .row-btn.danger { color: #dc2626; }
-    .row-btn.danger:hover { background: #fef2f2; border-color: #fca5a5; }
+    .empty { text-align: center; color: #94a3b8; padding: 28px 12px; }
   `]
 })
-export class SavedReportsComponent {
-  reports: Saved[] = [
-    { name: 'Q3 Revenue Analysis', dataset: 'Q3_Revenue_Forecast.json', created: 'Oct 24, 2023', starred: true },
-    { name: 'Supply Chain Overview', dataset: 'Global_Supply_Chain_Logs.json', created: 'Oct 22, 2023', starred: true },
-    { name: 'Customer Churn Prediction', dataset: 'Customer_Churn_October.json', created: 'Oct 20, 2023', starred: false },
-    { name: 'Inventory Distribution', dataset: 'Inventory_Levels.json', created: 'Oct 18, 2023', starred: false },
-    { name: 'Employee Performance', dataset: 'Employee_Performance.json', created: 'Oct 15, 2023', starred: true }
-  ];
+export class SavedReportsComponent implements OnInit {
+  reports: Saved[] = [];
+
+  constructor(private upload: UploadService) {}
+
+  async ngOnInit(): Promise<void> {
+    const [datasets, dashboards] = await Promise.all([
+      this.upload.refreshDatasets(),
+      this.upload.listDashboards()
+    ]);
+    const datasetNames = new Map(datasets.map(dataset => [dataset.id, this.datasetName(dataset)]));
+    this.reports = dashboards.map(dashboard => this.toSaved(dashboard, datasetNames));
+  }
+
+  private toSaved(dashboard: DashboardSummary, datasetNames: Map<number, string>): Saved {
+    return {
+      id: dashboard.dashboardId,
+      name: dashboard.dashboardName,
+      dataset: datasetNames.get(dashboard.datasetId) ?? `Dataset ${dashboard.datasetId}`,
+      created: dashboard.createdAt ? new Date(dashboard.createdAt).toLocaleDateString() : 'Unknown',
+      starred: false
+    };
+  }
+
+  private datasetName(dataset: DatasetSummary): string {
+    return dataset.originalFileName || dataset.name || `Dataset ${dataset.id}`;
+  }
 }

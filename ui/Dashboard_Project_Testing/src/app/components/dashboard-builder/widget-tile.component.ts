@@ -40,7 +40,7 @@ export interface WidgetSpec {
   chartLabel?: string;
 }
 
-const PALETTE = ['#2563eb', '#60a5fa', '#93c5fd', '#1e40af', '#64748b', '#cbd5e1'];
+const PALETTE = ['#2563eb', '#f97316', '#10b981', '#eab308', '#ef4444', '#0ea5e9', '#8b5cf6', '#64748b'];
 
 @Component({
   selector: 'app-widget-tile',
@@ -59,6 +59,10 @@ const PALETTE = ['#2563eb', '#60a5fa', '#93c5fd', '#1e40af', '#64748b', '#cbd5e1
       </div>
       <div class="tile-body">
         <div class="tile-chart" *ngIf="spec.chartType"><canvas #cv></canvas></div>
+
+        <div class="tile-note" *ngIf="hasSingleCategory()">
+          Only one category is available for this dimension. Choose a field with more different values to compare bars or slices.
+        </div>
 
         <div class="tile-kpi" *ngIf="spec.viz === 'kpi'">
           <div class="tk-num">{{ spec.kpiTotal | number }}</div>
@@ -89,6 +93,7 @@ const PALETTE = ['#2563eb', '#60a5fa', '#93c5fd', '#1e40af', '#64748b', '#cbd5e1
     .tile-body { flex: 1; min-height: 0; min-width: 0; position: relative; }
     .tile-chart { position: absolute; inset: 0; min-width: 0; min-height: 0; }
     .tile-chart canvas { display: block; max-width: 100%; max-height: 100%; }
+    .tile-note { position: absolute; left: 10px; right: 10px; bottom: 6px; z-index: 2; border: 1px solid #fed7aa; background: #fff7ed; color: #9a3412; border-radius: 8px; padding: 6px 8px; font-size: 10px; font-weight: 800; text-align: center; }
     .tile-kpi { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .tk-num { font-size: 40px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; }
     .tk-cap { font-size: 12px; color: #94a3b8; text-transform: capitalize; margin-top: 2px; }
@@ -133,36 +138,48 @@ export class WidgetTileComponent implements AfterViewInit, OnChanges, OnDestroy 
   cellTitle(value: string | number): string {
     return String(value ?? '');
   }
+
+  hasSingleCategory(): boolean {
+    return !!this.spec.chartType && this.spec.chartType !== 'scatter' && this.spec.labels.length === 1;
+  }
 }
 
 /** Shared Chart.js config builder — used by tiles and the builder preview. */
 export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
   const fontSize = compact ? 10 : 11;
   const pointSize = compact ? 3 : 4;
+  const variant = s.viz;
   let data: any;
 
   if (s.chartType === 'scatter') {
     data = { datasets: [{ label: s.datasets[0]?.label ?? '', data: s.points ?? [], backgroundColor: s.primary, borderColor: s.primary, pointRadius: compact ? 5 : 7, pointHoverRadius: compact ? 7 : 9 }] };
   } else if (s.multiColor) {
     // pie / doughnut / polar — one series, many colours
-    data = { labels: s.labels, datasets: [{ data: s.datasets[0]?.data ?? [], backgroundColor: PALETTE, borderColor: '#fff', borderWidth: 2 }] };
+    const palette = variant === 'polar' ? PALETTE.map(color => color + 'bf') : PALETTE;
+    data = { labels: s.labels, datasets: [{ data: s.datasets[0]?.data ?? [], backgroundColor: palette, borderColor: '#fff', borderWidth: variant === 'polar' ? 1 : 2, hoverOffset: variant === 'pie' || variant === 'donut' ? 8 : 0 }] };
   } else {
     // bar / line / area / radar — one dataset per measure
     data = {
       labels: s.labels,
       datasets: s.datasets.map((d, i) => {
         const c = PALETTE[i % PALETTE.length];
+        const isArea = variant === 'area';
+        const isStacked = variant === 'stacked';
+        const isHbar = variant === 'hbar';
+        const isRadar = variant === 'radar';
         return {
           label: d.label,
           data: d.data,
-          backgroundColor: s.fill ? c + '30' : c,
+          backgroundColor: isArea || isRadar ? c + '35' : c,
           borderColor: c,
-          borderWidth: (s.chartType === 'line' || s.chartType === 'radar') ? 2.5 : 0,
-          fill: s.fill ? 'origin' : false,
-          tension: s.chartType === 'line' ? (s.fill ? 0.32 : 0.25) : 0.4,
-          pointRadius: s.chartType === 'line' ? (s.fill ? Math.max(1, pointSize - 1) : pointSize) : s.chartType === 'radar' ? pointSize : 0,
+          borderWidth: (s.chartType === 'line' || s.chartType === 'radar') ? 2.5 : isStacked ? 1 : 0,
+          fill: isArea ? true : isRadar ? 'origin' : false,
+          tension: s.chartType === 'line' ? (isArea ? 0.42 : 0.18) : 0.4,
+          pointRadius: s.chartType === 'line' ? (isArea ? Math.max(1, pointSize - 1) : pointSize) : s.chartType === 'radar' ? pointSize : 0,
           pointHoverRadius: s.chartType === 'line' ? pointSize + 2 : undefined,
-          borderRadius: s.chartType === 'bar' ? (compact ? 5 : 6) : 0
+          borderRadius: s.chartType === 'bar' ? (isStacked ? 2 : compact ? 5 : 6) : 0,
+          barThickness: isHbar ? (compact ? 10 : 14) : undefined,
+          maxBarThickness: isHbar ? 18 : undefined
         };
       })
     };
@@ -211,8 +228,8 @@ export function buildChartConfig(s: WidgetSpec, compact: boolean): any {
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: s.indexAxis,
-      cutout: s.chartType === 'doughnut' ? '62%' : undefined,
-      spacing: s.chartType === 'doughnut' ? 2 : undefined,
+      cutout: s.chartType === 'doughnut' ? '68%' : undefined,
+      spacing: s.chartType === 'doughnut' ? 4 : s.chartType === 'pie' ? 1 : undefined,
       plugins: {
         legend: { display: showLegend, position: legendPosition, labels: { usePointStyle: true, boxWidth: 8, font: { size: fontSize } } },
         tooltip: scatter ? {

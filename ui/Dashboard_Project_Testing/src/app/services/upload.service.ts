@@ -93,24 +93,6 @@ export interface DatasetComparisonResponse {
 
 @Injectable({ providedIn: 'root' })
 export class UploadService {
-  private readonly demoTable: DataTable = {
-    name: 'Sales Performance Demo',
-    columns: ['Region', 'Product', 'Quarter', 'Sales', 'Profit', 'Units', 'Customer Segment'],
-    types: ['text', 'text', 'text', 'money', 'money', 'num', 'text'],
-    rows: [
-      ['North', 'Workflow', 'Q1', 124000, 31000, 186, 'Enterprise'],
-      ['North', 'Content Services', 'Q2', 138500, 36200, 204, 'Enterprise'],
-      ['South', 'Workflow', 'Q1', 98000, 21400, 151, 'Mid Market'],
-      ['South', 'Automation', 'Q2', 116750, 28100, 172, 'Mid Market'],
-      ['East', 'Content Services', 'Q1', 151200, 42750, 219, 'Enterprise'],
-      ['East', 'Automation', 'Q2', 143800, 38900, 207, 'Enterprise'],
-      ['West', 'Workflow', 'Q1', 105400, 23600, 163, 'Small Business'],
-      ['West', 'Content Services', 'Q2', 128900, 30500, 191, 'Mid Market'],
-      ['Central', 'Automation', 'Q1', 113600, 26900, 168, 'Small Business'],
-      ['Central', 'Workflow', 'Q2', 132300, 33750, 198, 'Enterprise']
-    ]
-  };
-
   tables: DataTable[] = [];
   fileName = '';
   datasetSize = 0;
@@ -176,16 +158,6 @@ export class UploadService {
     return response.data ?? [];
   }
 
-  async getDatasetFindings(datasetId: number): Promise<unknown[]> {
-    const response = await firstValueFrom(this.http.get<ApiResponse<unknown[]>>(`/api/datasets/${datasetId}/findings`));
-    return response.data ?? [];
-  }
-
-  async getDatasetAuditSections(datasetId: number): Promise<unknown> {
-    const response = await firstValueFrom(this.http.get<ApiResponse<unknown>>(`/api/datasets/${datasetId}/audit-sections`));
-    return response.data;
-  }
-
   async getDatasetComparison(datasetId: number): Promise<DatasetComparisonResponse | null> {
     const response = await firstValueFrom(this.http.get<ApiResponse<DatasetComparisonResponse>>(`/api/datasets/${datasetId}/comparison`));
     return response.data ?? null;
@@ -196,20 +168,13 @@ export class UploadService {
       return this.tables;
     }
 
-    try {
-      await this.refreshDatasets();
-      if (this.selectedDatasetId) {
-        try {
-          return await this.loadDataset(this.selectedDatasetId);
-        } catch {
-          return this.loadDemoDataset();
-        }
-      }
-    } catch {
-      // Fall back to a local sample so the builder remains usable when the API has no uploads yet.
+    await this.refreshDatasets();
+    if (this.selectedDatasetId) {
+      return this.loadDataset(this.selectedDatasetId);
     }
 
-    return this.loadDemoDataset();
+    this.reset();
+    return [];
   }
 
   async loadDataset(datasetId: number): Promise<DataTable[]> {
@@ -241,49 +206,6 @@ export class UploadService {
     this.datasetStatistics = null;
     this.datasetRows = [];
     this.selectedDatasetId = null;
-  }
-
-  loadDemoDataset(): DataTable[] {
-    this.tables = [{
-      ...this.demoTable,
-      columns: [...this.demoTable.columns],
-      types: [...this.demoTable.types],
-      rows: this.demoTable.rows.map(row => [...row])
-    }];
-    this.fileName = 'sales-performance-demo.json';
-    this.datasetSize = JSON.stringify(this.tables[0].rows).length;
-    this.datasets = [];
-    this.datasetDetails = {
-      id: 0,
-      name: this.demoTable.name,
-      originalFileName: this.fileName,
-      status: 'DEMO',
-      uploadedBy: 'demo-user',
-      uploadedAt: new Date().toISOString(),
-      lastAccessedAt: new Date().toISOString(),
-      datasetSize: this.datasetSize
-    };
-    this.datasetFields = this.demoTable.columns.map((column, index) => ({
-      fieldName: column,
-      fieldPath: column,
-      dataType: this.demoTable.types[index] === 'num' || this.demoTable.types[index] === 'money' ? 'NUMBER' : 'STRING',
-      role: this.demoTable.types[index] === 'num' || this.demoTable.types[index] === 'money' ? 'measure' : 'dimension',
-      isNullable: false
-    }));
-    this.datasetStatistics = {
-      totalRecords: this.demoTable.rows.length,
-      totalFields: this.demoTable.columns.length,
-      totalObjects: 0,
-      totalArrays: 0,
-      totalPrimitiveFields: this.demoTable.columns.length,
-      datasetSize: this.datasetSize
-    };
-    this.datasetRows = this.demoTable.rows.map(row => this.demoTable.columns.reduce((record, column, index) => ({
-      ...record,
-      [column]: row[index]
-    }), {} as Record<string, unknown>));
-    this.selectedDatasetId = null;
-    return this.tables;
   }
 
   private uploadDataset(file: File) {

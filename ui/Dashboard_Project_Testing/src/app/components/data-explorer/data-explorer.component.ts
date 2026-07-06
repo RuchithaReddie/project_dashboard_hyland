@@ -625,20 +625,26 @@ export class DataExplorerComponent implements OnInit {
 
   suggestions(): VizSuggestion[] {
     const columns = this.active().columns;
-    const find = (pattern: RegExp) => columns.find(column => pattern.test(column));
-    const firstMeasure = this.measureFields()[0];
+    const fields = columns.map(column => this.fieldFromColumn(column));
+    const typedColumns = columns.map((column, index) => ({
+      column,
+      type: this.active().types[index] ?? 'text',
+      distinctValues: this.distinctColumnValues(column),
+      filledValues: this.columnValues(column).filter(value => value !== '' && value !== null && value !== undefined).length
+    }));
+    const measure = typedColumns.find(field => field.type === 'num' || field.type === 'money');
+    const date = typedColumns.find(field => field.type === 'date');
+    const compactDimension = typedColumns
+      .filter(field => field.type !== 'num' && field.type !== 'money' && field.distinctValues > 1)
+      .sort((a, b) => this.dimensionScore(a, this.active().rows.length) - this.dimensionScore(b, this.active().rows.length))[0];
+    const wideOrText = typedColumns.find(field => field.type === 'text' && field.distinctValues > Math.max(10, this.active().rows.length * 0.5));
     const suggestions: VizSuggestion[] = [];
-    const severity = find(/severity/i);
-    const wcag = find(/wcag|rule/i);
-    const impact = find(/impact/i);
-    const cost = find(/cost|amount|price|total/i) || firstMeasure;
-    const finding = find(/finding|description|issue/i);
-    if (severity) suggestions.push({ label: 'Severity', field: severity, chart: 'Bar Chart', reason: 'Compare category frequency' });
-    if (wcag) suggestions.push({ label: 'WCAG Rule', field: wcag, chart: 'Pie Chart', reason: 'Show rule distribution' });
-    if (impact) suggestions.push({ label: 'Impact', field: impact, chart: 'Donut', reason: 'Highlight proportions' });
-    if (cost) suggestions.push({ label: 'Cost', field: cost, chart: 'KPI', reason: 'Summarize numeric value' });
-    if (finding) suggestions.push({ label: 'Findings', field: finding, chart: 'Table', reason: 'Inspect detailed records' });
-    return suggestions.length ? suggestions : columns.slice(0, 4).map(column => ({ label: column, field: column, chart: this.measureFields().includes(column) ? 'KPI' : 'Bar Chart', reason: 'Detected from dataset fields' }));
+    if (measure) suggestions.push({ label: this.displayColumnLabel(measure.column), field: measure.column, chart: 'KPI', reason: `${this.typeLabel(measure.type)} field can be summarized` });
+    if (date && measure) suggestions.push({ label: this.displayColumnLabel(date.column), field: date.column, chart: 'Line Chart', reason: 'Date field with a numeric measure supports a trend' });
+    if (compactDimension && measure) suggestions.push({ label: this.displayColumnLabel(compactDimension.column), field: compactDimension.column, chart: 'Bar Chart', reason: `${compactDimension.distinctValues} groups with a numeric measure` });
+    if (compactDimension && compactDimension.distinctValues <= 8) suggestions.push({ label: this.displayColumnLabel(compactDimension.column), field: compactDimension.column, chart: 'Donut', reason: 'Compact categorical field supports proportions' });
+    if (wideOrText || fields.length) suggestions.push({ label: this.displayColumnLabel((wideOrText?.column ?? fields[0]?.fieldName) || 'Records'), field: (wideOrText?.column ?? fields[0]?.fieldName) || '', chart: 'Table', reason: 'Detailed records are best inspected as a table' });
+    return suggestions.slice(0, 5);
   }
 
   exportMetadata(): void {
@@ -731,6 +737,32 @@ export class DataExplorerComponent implements OnInit {
     const leaf = parts.length ? parts[parts.length - 1] : path;
     const leafIndex = this.active().columns.indexOf(leaf);
     return leafIndex >= 0 ? this.active().rows.map(row => row[leafIndex]) : [];
+  }
+
+  private distinctColumnValues(column: string): number {
+    return new Set(this.columnValues(column).filter(value => value !== '' && value !== null && value !== undefined).map(String)).size;
+  }
+
+  private dimensionScore(field: { distinctValues: number; filledValues: number }, rowCount: number): number {
+    const ideal = Math.min(8, Math.max(2, Math.ceil(Math.sqrt(Math.max(1, rowCount)))));
+    const sparsityPenalty = rowCount ? (rowCount - field.filledValues) / rowCount : 0;
+    return Math.abs(field.distinctValues - ideal) + sparsityPenalty;
+  }
+
+  private displayColumnLabel(column: string): string {
+    return column
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, char => char.toUpperCase()) || column;
+  }
+
+  private typeLabel(type: ColumnType): string {
+    if (type === 'money') return 'currency';
+    if (type === 'num') return 'numeric';
+    if (type === 'date') return 'date';
+    return 'text';
   }
 
   private compare(left: unknown, right: unknown): number {

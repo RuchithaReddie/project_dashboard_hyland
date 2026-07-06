@@ -8,7 +8,7 @@ interface Report {
   datasetId: number;
   name: string;
   uploaded: string;
-  status: 'Processed' | 'Analyzing' | 'Failed';
+  status: string;
   records: number;
   size: string;
 }
@@ -45,9 +45,7 @@ interface Report {
           </div>
           <div class="chips">
             <button class="chip active">All</button>
-            <button class="chip">Processed</button>
-            <button class="chip">Analyzing</button>
-            <button class="chip">Failed</button>
+            <button class="chip" *ngFor="let status of statusFilters">{{ status }}</button>
           </div>
         </div>
 
@@ -128,12 +126,13 @@ interface Report {
 export class ReportsComponent implements OnInit {
   stats = [
     { label: 'Total Reports', value: '0' },
-    { label: 'Processed', value: '0' },
-    { label: 'Analyzing', value: '0' },
+    { label: 'Ready', value: '0' },
+    { label: 'Processing', value: '0' },
     { label: 'Failed', value: '0' }
   ];
 
   reports: Report[] = [];
+  statusFilters: string[] = [];
   viewingDatasetId: number | null = null;
   viewError = '';
 
@@ -143,11 +142,12 @@ export class ReportsComponent implements OnInit {
     const datasets = await this.upload.refreshDatasets();
     const reports = await Promise.all(datasets.map(dataset => this.toReport(dataset)));
     this.reports = reports;
+    this.statusFilters = Array.from(new Set(reports.map(report => report.status).filter(Boolean)));
     this.stats = [
       { label: 'Total Reports', value: String(reports.length) },
-      { label: 'Processed', value: String(reports.filter(report => report.status === 'Processed').length) },
-      { label: 'Analyzing', value: String(reports.filter(report => report.status === 'Analyzing').length) },
-      { label: 'Failed', value: String(reports.filter(report => report.status === 'Failed').length) }
+      { label: 'Ready', value: String(reports.filter(report => this.isReadyStatus(report.status)).length) },
+      { label: 'Processing', value: String(reports.filter(report => this.isProcessingStatus(report.status)).length) },
+      { label: 'Failed', value: String(reports.filter(report => this.isFailedStatus(report.status)).length) }
     ];
   }
 
@@ -157,11 +157,15 @@ export class ReportsComponent implements OnInit {
       datasetId: dataset.id,
       name: dataset.originalFileName || dataset.name,
       uploaded: dataset.createdAt ? new Date(dataset.createdAt).toLocaleDateString() : 'Unknown',
-      status: 'Processed',
+      status: dataset.status || 'Unknown',
       records: statistics.totalRecords ?? 0,
       size: this.formatBytes(statistics.datasetSize ?? 0)
     };
   }
+  
+  private isReadyStatus(status: string): boolean { return /ready|uploaded|processed|complete|success/i.test(status); }
+  private isProcessingStatus(status: string): boolean { return /processing|analyzing|pending|running/i.test(status); }
+  private isFailedStatus(status: string): boolean { return /fail|error|invalid/i.test(status); }
 
   async viewReportDashboard(report: Report): Promise<void> {
     this.viewingDatasetId = report.datasetId;
